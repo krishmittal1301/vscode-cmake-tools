@@ -315,9 +315,8 @@ export class ConfigurationReader implements vscode.Disposable {
         return reader;
     }
 
-    static loadConfig(folder?: vscode.WorkspaceFolder): ExtensionConfigurationSettings {
-        const configData = vscode.workspace.getConfiguration('cmake', folder?.uri) as any as
-            ExtensionConfigurationSettings;
+    static loadConfig(folder?: vscode.WorkspaceFolder, configuration: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration('cmake', folder?.uri)): ExtensionConfigurationSettings {
+        const configData = configuration as any as ExtensionConfigurationSettings;
         const platformMap = {
             win32: 'windows',
             darwin: 'osx',
@@ -325,7 +324,11 @@ export class ConfigurationReader implements vscode.Disposable {
         } as { [k: string]: string };
         const platform = platformMap[process.platform];
         const forPlatform = (configData as any)[platform] as ExtensionConfigurationSettings | undefined;
-        return { ...configData, ...(forPlatform || {}) };
+        // VS Code deep-merges object settings with their default value, which would add the user's variants to the
+        // built-in build types. `cmake.defaultVariants` replaces the defaults, so use the most specific value set.
+        const variants = configuration.inspect<object>('defaultVariants');
+        const defaultVariants = variants?.workspaceFolderValue ?? variants?.workspaceValue ?? variants?.globalValue ?? configData.defaultVariants;
+        return { ...configData, defaultVariants, ...(forPlatform || {}) };
     }
 
     update(newConfigData: ExtensionConfigurationSettings): string[] {
